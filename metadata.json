@@ -1,0 +1,6 @@
+{
+  "name": "redbirr",
+  "description": "A clone of the telebirr app with a blue/black background and white font, featuring all telebirr services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

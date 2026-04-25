@@ -1,0 +1,334 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the redbirr application.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "fullName": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "sequentialId": {
+          "type": "number",
+          "description": "Auto-generated ID starting from 1"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "user"
+          ]
+        },
+        "balance": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ]
+        },
+        "appPin": {
+          "type": "string",
+          "description": "6-digit application PIN"
+        },
+        "pinAttempts": {
+          "type": "number",
+          "description": "Failed PIN attempts"
+        },
+        "lockUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Lockout expiration"
+        },
+        "twoFactorEnabled": {
+          "type": "boolean",
+          "description": "Two-step verification status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "fullName",
+        "username",
+        "sequentialId",
+        "role",
+        "balance",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A financial transaction.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "deposit",
+            "withdraw",
+            "transfer",
+            "payment"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "amount",
+        "type",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Counter": {
+      "title": "Counter",
+      "description": "A counter for sequential IDs.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    "MiniApp": {
+      "title": "MiniApp",
+      "description": "A user-submitted mini application.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "iconUrl": {
+          "type": "string",
+          "description": "URL to the app icon image"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ]
+        },
+        "userId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "url",
+        "status",
+        "userId",
+        "createdAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly accessible user profile information.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "fullName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "fullName"
+      ]
+    },
+    "VirtualCard": {
+      "title": "VirtualCard",
+      "description": "Virtual card for users",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "userName": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "type",
+        "status",
+        "createdAt"
+      ]
+    },
+    "P2PTrade": {
+      "title": "P2PTrade",
+      "description": "P2P trade records",
+      "type": "object",
+      "properties": {
+        "adId": {
+          "type": "string"
+        },
+        "sellerId": {
+          "type": "string"
+        },
+        "buyerId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "adId",
+        "sellerId",
+        "buyerId",
+        "status",
+        "createdAt"
+      ]
+    },
+    "P2PMessage": {
+      "title": "P2PMessage",
+      "description": "P2P trade chat message",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string"
+        },
+        "senderName": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "text",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "User profiles."
+    },
+    "/public_profiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PublicProfile"
+      },
+      "description": "Public user profiles."
+    },
+    "/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "All transactions."
+    },
+    "/counters/{counterId}": {
+      "schema": {
+        "$ref": "#/entities/Counter"
+      },
+      "description": "Counters for generating sequential IDs."
+    },
+    "/miniApps/{appId}": {
+      "schema": {
+        "$ref": "#/entities/MiniApp"
+      },
+      "description": "Mini apps submitted by users."
+    },
+    "/virtual_cards/{cardId}": {
+      "schema": {
+        "$ref": "#/entities/VirtualCard"
+      },
+      "description": "Virtual cards."
+    },
+    "/p2p_trades/{tradeId}": {
+      "schema": {
+        "$ref": "#/entities/P2PTrade"
+      },
+      "description": "P2P trades."
+    },
+    "/p2p_trades/{tradeId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/P2PMessage"
+      },
+      "description": "P2P trade chat messages."
+    }
+  }
+}

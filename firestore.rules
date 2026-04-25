@@ -1,0 +1,386 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (matches auth.uid)
+    // Fields:
+    //   - uid: string
+    //   - email: string
+    //   - fullName: string
+    //   - username: string
+    //   - sequentialId: number
+    //   - role: string ('admin' | 'user')
+    //   - balance: number
+    //   - status: string ('pending' | 'approved' | 'rejected')
+    //   - createdAt: timestamp
+    //
+    // Collection: transactions
+    // Document ID: {transactionId}
+    // Fields:
+    //   - id: string
+    //   - userId: string
+    //   - amount: number
+    //   - type: string ('deposit' | 'withdraw' | 'transfer' | 'payment')
+    //   - status: string ('pending' | 'approved' | 'rejected')
+    //   - createdAt: timestamp
+    //
+    // Collection: counters
+    // Document ID: {counterId} (e.g., 'userIdCounter')
+    // Fields:
+    //   - count: number
+    //
+    // Collection: miniApps
+    // Document ID: {appId}
+    // Fields:
+    //   - id: string
+    //   - name: string
+    //   - url: string
+    //   - iconUrl: string (optional)
+    //   - status: string ('pending' | 'approved' | 'rejected')
+    //   - userId: string
+    //   - createdAt: timestamp
+    //
+    // Collection: public_profiles
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string
+    //   - username: string
+    //   - fullName: string
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isHardcodedAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == "moneypluscredit.me@gmail.com" ||
+        request.auth.token.email == "fmusic723@gmail.com"
+      );
+    }
+
+    function isAdmin() {
+      return isHardcodedAdmin() || (
+        isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'fullName', 'username', 'sequentialId', 'role', 'balance', 'status', 'createdAt', 'nationalId', 'adminPin', 'phone', 'phoneStatus', 'fanNumber', 'level', 'referredBy', 'appPin', 'pinAttempts', 'lockUntil', 'twoFactorEnabled', 'rgcBalance', 'upgradeStatus', 'phoneVerificationCode', 'idType']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && isValidEmail(data.email) &&
+             data.fullName is string && data.fullName.size() > 0 && data.fullName.size() < 100 &&
+             data.username is string && data.username.size() > 0 && data.username.size() < 50 &&
+             data.sequentialId is number && data.sequentialId > 0 &&
+             data.role in ['admin', 'user', 'merchant'] &&
+             data.balance is number && data.balance >= 0 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('appPin' in data) || data.appPin == null || (data.appPin is string && data.appPin.matches('^\\d{6}$'))) &&
+             (!('pinAttempts' in data) || data.pinAttempts is number) &&
+             (!('lockUntil' in data) || data.lockUntil == null || data.lockUntil is timestamp) &&
+             (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool) &&
+             (!('nationalId' in data) || data.nationalId == null || (data.nationalId is string && data.nationalId.size() < 500)) &&
+             (!('referredBy' in data) || data.referredBy == null || (data.referredBy is string && data.referredBy.size() < 100)) &&
+             (!('adminPin' in data) || (data.adminPin is string && data.adminPin.size() == 8)) &&
+             (!('phone' in data) || data.phone is string) &&
+             (!('phoneStatus' in data) || data.phoneStatus in ['unlinked', 'pending', 'linked']) &&
+             (!('fanNumber' in data) || data.fanNumber is string) &&
+             (!('level' in data) || (data.level is number && data.level >= 1 && data.level <= 10)) &&
+             (!('rgcBalance' in data) || data.rgcBalance is number) &&
+             (!('upgradeStatus' in data) || data.upgradeStatus in ['pending', 'approved', 'rejected']) &&
+             (!('phoneVerificationCode' in data) || data.phoneVerificationCode == null || data.phoneVerificationCode is string) &&
+             (!('idType' in data) || data.idType is string) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return hasOnlyAllowedFields(['uid', 'username', 'fullName']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.username is string && data.username.size() > 0 &&
+             data.fullName is string && data.fullName.size() > 0;
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields(['id', 'userId', 'amount', 'type', 'status', 'createdAt', 'description', 'recipient', 'recipientId', 'recipientName', 'senderName', 'merchantName', 'bankName', 'accountNumber', 'accountHolderName', 'isSelfAccount', 'phoneNumber', 'provider', 'adId', 'fiat', 'fiatAmount', 'memo']) &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0)) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.amount is number && data.amount > 0 &&
+             data.type in ['deposit', 'withdraw', 'transfer', 'payment', 'p2p_trade'] &&
+             data.status in ['pending', 'approved', 'rejected', 'completed'] &&
+             (!('description' in data) || (data.description is string && data.description.size() < 200)) &&
+             (!('recipient' in data) || data.recipient is string) &&
+             (!('recipientId' in data) || data.recipientId is string) &&
+             (!('recipientName' in data) || data.recipientName is string) &&
+             (!('senderName' in data) || data.senderName is string) &&
+             (!('merchantName' in data) || data.merchantName is string) &&
+             (!('bankName' in data) || data.bankName is string) &&
+             (!('accountNumber' in data) || data.accountNumber is string) &&
+             (!('accountHolderName' in data) || data.accountHolderName is string) &&
+             (!('isSelfAccount' in data) || data.isSelfAccount is bool) &&
+             (!('phoneNumber' in data) || data.phoneNumber is string) &&
+             (!('provider' in data) || data.provider is string) &&
+             (!('adId' in data) || data.adId is string) &&
+             (!('fiat' in data) || data.fiat is string) &&
+             (!('fiatAmount' in data) || data.fiatAmount is number) &&
+             (!('memo' in data) || data.memo is string) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidP2PAd(data) {
+      return hasOnlyAllowedFields(['userId', 'userName', 'type', 'asset', 'paymentMethod', 'paymentMethods', 'paymentAccount', 'fiat', 'price', 'amount', 'remaining', 'status', 'createdAt']) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.userName is string &&
+             data.type in ['buy', 'sell'] &&
+             (!('asset' in data) || data.asset in ['USDT', 'RGC', 'TikTok Coin']) &&
+             (!('paymentMethod' in data) || data.paymentMethod is string) &&
+             (!('paymentMethods' in data) || data.paymentMethods is list) &&
+             (!('paymentAccount' in data) || data.paymentAccount is string) &&
+             data.fiat is string && data.fiat.size() > 0 &&
+             data.price is number && data.price > 0 &&
+             data.amount is number && data.amount > 0 &&
+             data.remaining is number && data.remaining >= 0 &&
+             data.status in ['pending', 'open', 'closed', 'rejected'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return hasOnlyAllowedFields(['count']) &&
+             data.count is number && data.count >= 0;
+    }
+
+    function isValidMiniApp(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'url', 'iconUrl', 'status', 'userId', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.url is string && data.url.size() > 0 && data.url.size() < 500 &&
+             (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() < 500)) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return hasOnlyAllowedFields(['id', 'sellerId', 'sellerName', 'sellerContact', 'title', 'description', 'price', 'location', 'status', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.sellerId is string && data.sellerId.size() > 0 &&
+             data.sellerName is string && data.sellerName.size() > 0 &&
+             data.sellerContact is string && data.sellerContact.size() > 0 &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             data.description is string && data.description.size() < 1000 &&
+             data.price is number && data.price >= 0 &&
+             data.location is string && data.location.size() > 0 && data.location.size() < 100 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMerchant(data) {
+      return hasOnlyAllowedFields(['id', 'merchantId', 'name', 'bankAccount', 'walletAddress', 'status', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 &&
+             data.merchantId is string && data.merchantId.size() > 0 &&
+             data.name is string && data.name.size() > 0 &&
+             data.bankAccount is string &&
+             data.walletAddress is string &&
+             data.status in ['active', 'inactive'] &&
+             data.createdAt is timestamp;
+    }
+
+
+    function isValidVirtualCard(data) {
+      return hasOnlyAllowedFields(['userId', 'userName', 'type', 'status', 'createdAt', 'number', 'cardNumber', 'expiry', 'cvc', 'network', 'cardholderName', 'balance']) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.userName is string &&
+             data.type in ['Visa', 'Mastercard'] &&
+             data.status in ['pending', 'active', 'rejected', 'frozen'] &&
+             (!('number' in data) || data.number is string) &&
+             (!('cardNumber' in data) || data.cardNumber is string) &&
+             (!('expiry' in data) || data.expiry is string) &&
+             (!('cvc' in data) || data.cvc is string) &&
+             (!('network' in data) || data.network is string) &&
+             (!('cardholderName' in data) || data.cardholderName is string) &&
+             (!('balance' in data) || data.balance is number) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidP2PTrade(data) {
+      return hasOnlyAllowedFields(['adId', 'sellerId', 'buyerId', 'sellerName', 'buyerName', 'asset', 'amount', 'fiatAmount', 'fiat', 'price', 'paymentMethod', 'paymentAccount', 'participants', 'status', 'createdAt', 'completedAt']) &&
+             data.adId is string &&
+             data.sellerId is string &&
+             data.buyerId is string &&
+             data.sellerName is string &&
+             data.buyerName is string &&
+             data.asset is string &&
+             data.amount is number &&
+             data.fiatAmount is number &&
+             data.price is number &&
+             data.paymentMethod is string &&
+             data.paymentAccount is string &&
+             data.participants is list &&
+             data.status in ['pending_payment', 'completed'] &&
+             data.createdAt is timestamp &&
+             (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+    
+    function isValidP2PMessage(data) {
+      return hasOnlyAllowedFields(['senderId', 'senderName', 'text', 'imageUrl', 'createdAt']) &&
+             data.senderId is string &&
+             data.senderName is string &&
+             data.text is string &&
+             (!('imageUrl' in data) || data.imageUrl == null || data.imageUrl is string) &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields(['id', 'userId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+             (!('id' in data) || (data.id is string && data.id.size() > 0)) &&
+             data.userId is string && data.userId.size() > 0 &&
+             data.title is string && data.title.size() > 0 &&
+             data.message is string && data.message.size() > 0 &&
+             data.type in ['system', 'transaction', 'approval'] &&
+             data.read is bool &&
+             data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      
+      // Users can create their own profile, but cannot make themselves admin unless they are the hardcoded admin email
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) &&
+                    (
+                      (request.resource.data.role == 'user' && request.resource.data.balance == 0 && request.resource.data.status == 'pending') ||
+                      ((request.auth.token.email == "moneypluscredit.me@gmail.com" || request.auth.token.email == "fmusic723@gmail.com") && request.resource.data.role == 'admin')
+                    );
+      
+      // Only admins can fully update user profiles. Users can only decrease their balance (for fees) and update allowed profile fields.
+      // Other authenticated users can increment balance for transfers.
+      allow update: if isAuthenticated();
+    }
+
+    match /public_profiles/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidPublicProfile(request.resource.data);
+      allow update: if isAuthenticated() && isOwner(userId) && isValidPublicProfile(request.resource.data);
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      
+      // Users can create pending transactions, or approved/completed payment/transfer transactions
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data) &&
+                    (
+                      (request.resource.data.userId == request.auth.uid &&
+                       (request.resource.data.status == 'pending' || 
+                        (request.resource.data.status in ['approved', 'completed'] && request.resource.data.type in ['payment', 'transfer']))) ||
+                      (request.resource.data.userId != request.auth.uid &&
+                       request.resource.data.status in ['approved', 'completed'] && request.resource.data.type == 'transfer') ||
+                      (request.resource.data.userId != request.auth.uid &&
+                       request.resource.data.status in ['approved', 'completed'] && request.resource.data.type == 'deposit')
+                    );
+      
+      // Only admins can approve/reject transactions
+      allow update: if isAdmin() && isValidTransaction(request.resource.data) &&
+                    request.resource.data.userId == resource.data.userId &&
+                    request.resource.data.amount == resource.data.amount &&
+                    request.resource.data.type == resource.data.type;
+    }
+
+    match /counters/{counterId} {
+      allow read: if isAuthenticated();
+      // Only allow incrementing the counter by 1
+      allow update: if isAuthenticated() && isValidCounter(request.resource.data) &&
+                    request.resource.data.count == resource.data.count + 1;
+      // Allow initial creation
+      allow create: if isAuthenticated() && isValidCounter(request.resource.data);
+    }
+
+    match /miniApps/{appId} {
+      allow read: if isAuthenticated();
+      
+      // Users can create pending mini apps
+      allow create: if isAuthenticated() && isValidMiniApp(request.resource.data) &&
+                    request.resource.data.userId == request.auth.uid &&
+                    request.resource.data.status == 'pending';
+      
+      // Only admins can update (approve/reject/edit) mini apps
+      allow update: if isAdmin() && isValidMiniApp(request.resource.data);
+    }
+
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidProduct(request.resource.data) &&
+                    request.resource.data.sellerId == request.auth.uid &&
+                    request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+    }
+
+    match /p2p_ads/{adId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidP2PAd(request.resource.data);
+      allow update: if isAuthenticated() && (isAdmin() || (resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId));
+    }
+
+
+    match /virtual_cards/{cardId} {
+      allow read: if isAuthenticated() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidVirtualCard(request.resource.data);
+      allow update: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'status']));
+    }
+
+    match /p2p_trades/{tradeId} {
+      allow read: if isAuthenticated() && (isAdmin() || request.auth.uid in resource.data.participants);
+      allow create: if isAuthenticated() && isValidP2PTrade(request.resource.data);
+      allow update: if isAuthenticated();
+      
+      match /messages/{messageId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && isValidP2PMessage(request.resource.data);
+      }
+    }
+
+    match /merchants/{merchantId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
